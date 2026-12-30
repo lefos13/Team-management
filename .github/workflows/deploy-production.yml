@@ -28,6 +28,13 @@ jobs:
   deploy:
     # Pinned to the droplet's Ubuntu release so Prisma engines (debian-openssl-3.0.x) match the host.
     runs-on: ubuntu-24.04
+    # One run per server, same steps. DEPLOY_SERVERS is a repository variable; each name in it
+    # is the prefix of that server's secrets (<NAME>_HOST, _USER, _SSH_KEY, _HOST_KEY).
+    # A failure on one server never cancels the deploy to the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        server: ${{ fromJSON(vars.DEPLOY_SERVERS || '["DROPLET"]') }}
     environment: production
     steps:
       - uses: actions/checkout@v6
@@ -92,8 +99,8 @@ jobs:
 
       - name: Configure SSH
         env:
-          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
-          DROPLET_HOST_KEY: ${{ secrets.DROPLET_HOST_KEY }}
+          DROPLET_SSH_KEY: ${{ secrets[format('{0}_SSH_KEY', matrix.server)] }}
+          DROPLET_HOST_KEY: ${{ secrets[format('{0}_HOST_KEY', matrix.server)] }}
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
@@ -104,9 +111,9 @@ jobs:
 
       - name: Deploy on Droplet
         env:
-          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
-          DROPLET_USER: ${{ secrets.DROPLET_USER }}
-          DROPLET_PORT: ${{ secrets.DROPLET_PORT || '22' }}
+          DROPLET_HOST: ${{ secrets[format('{0}_HOST', matrix.server)] }}
+          DROPLET_USER: ${{ secrets[format('{0}_USER', matrix.server)] }}
+          DROPLET_PORT: ${{ secrets[format('{0}_PORT', matrix.server)] || '22' }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
           DEPLOY_SHA: ${{ github.sha }}
         run: |
